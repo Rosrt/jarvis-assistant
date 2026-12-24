@@ -99,7 +99,8 @@ async function think(text) {
       headers: {'Content-Type': 'application/json', 'x-goog-api-key': apiKey},
       body: JSON.stringify({
         system_instruction: {parts: [{text: 'You are Jarvis, a witty and helpful voice assistant. Reply briefly in plain text, in the language of the user.'}]},
-        contents: turns
+        contents: turns,
+        generationConfig: {thinkingConfig: {thinkingLevel: 'low'}}
       })
     });
     const data = await res.json();
