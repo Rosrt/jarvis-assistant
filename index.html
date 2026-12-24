@@ -6,7 +6,12 @@
 <title>My Assistant</title>
 <style>
 body{margin:0;font-family:system-ui,sans-serif;background:#0b1220;color:#e6f1ff;display:flex;flex-direction:column;height:100dvh}
-h1{font-size:1.1rem;text-align:center;color:#4fd1ff}
+h1{font-size:1.1rem;text-align:center;color:#4fd1ff;letter-spacing:.3em;margin:10px}
+#orb{width:90px;height:90px;flex:none;margin:8px auto;border-radius:50%;border:3px solid #4fd1ff;background:radial-gradient(#dff8ff,#4fd1ff 25%,#0b1220 70%);box-shadow:0 0 25px #4fd1ff;animation:pulse 3s ease-in-out infinite}
+body.busy #orb{animation-duration:.6s}
+@keyframes pulse{50%{transform:scale(1.1);box-shadow:0 0 45px #4fd1ff}}
+#bar{display:flex;justify-content:center;gap:8px}
+#bar button{font-size:.85rem;padding:8px 12px;background:#17233b;color:#e6f1ff}
 #log{flex:1;overflow-y:auto;padding:0 16px}
 p{padding:10px 12px;border-radius:12px;background:#17233b;white-space:pre-wrap;overflow-wrap:anywhere}
 p.me{background:#0e4a66;text-align:right}
@@ -17,7 +22,9 @@ button{font-size:1rem;padding:12px;border-radius:10px;border:0;background:#4fd1f
 </style>
 </head>
 <body>
-<h1>My Assistant</h1>
+<h1>J.A.R.V.I.S.</h1>
+<div id="orb" aria-hidden="true"></div>
+<div id="bar"><button type="button" id="key">Set AI key</button><button type="button" id="hands">Hands-free: off</button></div>
 <div id="log" aria-live="polite"></div>
 <form id="f">
 <button type="button" id="mic" aria-label="Speak">🎤</button>
@@ -40,7 +47,39 @@ function add(text, who, url) {
 }
 function reply(text, url) {
   add(text, '', url);
-  if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text.replace(/[*#`_]/g, ''));
+  if (/[\u0900-\u097F]/.test(text)) u.lang = 'hi-IN';
+  u.onend = () => { if (handsFree) listen(); };
+  speechSynthesis.speak(u);
+}
+let apiKey = '', history = [], handsFree = false;
+try { apiKey = localStorage.getItem('gemini_key') || ''; } catch (e) {}
+async function think(text) {
+  if (!apiKey) return reply('Tap "Set AI key" to switch on my AI brain.');
+  document.body.classList.add('busy');
+  const turns = [...history, {role: 'user', parts: [{text}]}];
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'x-goog-api-key': apiKey},
+      body: JSON.stringify({
+        system_instruction: {parts: [{text: 'You are Jarvis, a witty and helpful voice assistant. Reply briefly in plain text, in the language of the user.'}]},
+        contents: turns
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error?.message || res.status);
+    const answer = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+    if (!answer) throw new Error('empty answer');
+    history = [...turns, {role: 'model', parts: [{text: answer}]}].slice(-12);
+    reply(answer);
+  } catch (e) {
+    reply('AI error: ' + e.message);
+  } finally {
+    document.body.classList.remove('busy');
+  }
 }
 let memory = [];
 try { memory = JSON.parse(localStorage.getItem('notes')) || []; } catch (e) {}
@@ -53,24 +92,37 @@ function handle(raw) {
   add(text, 'me');
   const t = text.toLowerCase().replace(/[.?!]+$/, '');
   let m;
-  if (/\btime\b/.test(t)) reply('It is ' + new Date().toLocaleTimeString());
-  else if (/\b(date|day)\b/.test(t) && /what|today/.test(t)) reply('Today is ' + new Date().toDateString());
+  if (/^(what time is it|what is the time|time)$/.test(t)) reply('It is ' + new Date().toLocaleTimeString());
+  else if (/^(what is )?(today's date|the date( today)?|date)$/.test(t)) reply('Today is ' + new Date().toDateString());
   else if (m = t.match(/^(?:note|remember)\s+(.+)/)) { memory.push(m[1]); save(); reply('Saved: ' + m[1]); }
   else if (/^(show|read)( my)? notes$/.test(t)) reply(memory.length ? memory.join('\n') : 'You have no notes.');
   else if (/^(clear|delete)( my)? notes$/.test(t)) { memory = []; save(); reply('Notes cleared.'); }
   else if (m = t.match(/^open\s+(\w+)$/)) sites[m[1]] ? reply('Tap to open ' + m[1], sites[m[1]]) : reply('I do not know that site yet.');
   else if (m = t.match(/^search\s+(?:for\s+)?(.+)/)) reply('Tap to see results for ' + m[1], 'https://www.google.com/search?q=' + encodeURIComponent(m[1]));
-  else reply('I can tell the time or date, save notes, show notes, open sites and search.');
+  else think(text);
 }
 $('f').onsubmit = e => { e.preventDefault(); handle($('q').value); $('q').value = ''; };
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-$('mic').onclick = () => {
+function listen() {
   if (!SR) return add('Voice input is not supported in this browser. Please type.');
   const r = new SR();
   r.lang = 'en-IN';
   r.onresult = e => handle(e.results[0][0].transcript);
-  r.onerror = () => add('I could not hear you. Check microphone permission.');
+  r.onerror = () => add('I could not hear you. Tap the mic to try again.');
   r.start();
+}
+$('mic').onclick = () => { window.speechSynthesis?.cancel(); listen(); };
+$('hands').onclick = () => {
+  handsFree = !handsFree;
+  $('hands').textContent = 'Hands-free: ' + (handsFree ? 'on' : 'off');
+  if (handsFree) listen(); else window.speechSynthesis?.cancel();
+};
+$('key').onclick = () => {
+  const k = prompt('Paste your Gemini API key (leave empty to remove). It is saved only in this browser.');
+  if (k === null) return;
+  apiKey = k.trim();
+  try { localStorage.setItem('gemini_key', apiKey); } catch (e) {}
+  add(apiKey ? 'AI brain is on.' : 'Key removed.');
 };
 add('Hello. Try "what time is it" or "note buy milk".');
 </script>

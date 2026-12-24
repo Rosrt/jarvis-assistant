@@ -1,9 +1,13 @@
-# Mobile Voice Assistant
+# Jarvis: Mobile Voice Assistant
 
-A small voice assistant that runs in a phone browser. It is rule-based, not an AI model.
+A voice assistant for the phone browser, powered by Google's Gemini API.
 
-Commands: `what time is it`, `what is today's date`, `note ...`, `show notes`, `clear notes`, `open youtube`, `search ...`
+- AI conversation with short-term memory, by voice or text
+- Hands-free mode
+- Built-in commands: `what time is it`, `note ...`, `show notes`, `clear notes`, `open youtube`, `search ...`
 
-Voice input depends on browser support; typing always works. Notes are stored in your browser only. Your browser's speech service may process audio online.
+## Setup
+1. Create a free API key at https://aistudio.google.com/apikey
+2. Open the app and tap **Set AI key**.
 
-To host it: repository Settings, then Pages, then deploy from the `main` branch.
+The key is stored only in your browser. Never commit it to this repository. Messages are sent to Google, and free-tier content may be used to improve its products, so do not share private information.
